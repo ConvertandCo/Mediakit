@@ -17,8 +17,8 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REEL=os.path.join(ROOT,'reel'); OUT=os.path.join(REEL,'out'); os.makedirs(OUT,exist_ok=True)
 rid=sys.argv[1]; CHECK='--check' in sys.argv
 spec=json.load(open(os.path.join(ROOT,'plan','reels',f'{rid}.json')))
-head={'col':'col_head.html','sb':'sb_head.html','pt':'pt_head.html'}[spec.get('head','col')]
-libs={'col':['col_more.js'],'sb':['sb_lib.js','sb_ext.js'],'pt':[]}[spec.get('head','col')]
+head={'col':'col_head.html','sb':'sb_head.html','pt':'pt_head.html','nb':'nb_head.html'}[spec.get('head','col')]
+libs={'col':['col_more.js'],'sb':['sb_lib.js','sb_ext.js'],'pt':[],'nb':['nb_kit.js']}[spec.get('head','col')]
 def sh(c,**k): print('$',c if isinstance(c,str) else ' '.join(c)); return subprocess.run(c,shell=isinstance(c,str),check=True,**k)
 
 # 1) assemble the page
@@ -76,12 +76,12 @@ if spec.get('vo') and os.path.exists(os.path.join(ROOT,spec['vo'])):
             if toks and W[k][0]==toks[0]: hit=k;break
         if hit is None: continue
         anchors.append([t,round(W[hit][1],3)])
-        n=max(1,len(toks)); wi=hit+1; last_end=W[min(len(W)-1,hit+n-1)][2]
+        n=max(1,len(toks)); wi=hit+max(1,len(toks)*2//3); last_end=W[min(len(W)-1,hit+n-1)][2]
     # monotonic clean-up + end anchor
     clean=[];prev=-1
     for a,b in sorted(anchors):
         if b>prev: clean.append([a,b]);prev=b
-    clean.append([END,round(max(VOLEN+0.8,prev+0.6),3)])
+    clean.append([END,round(max(VOLEN+0.9,prev+1.3),3)])
     if spec.get('anchors'): clean=spec['anchors']
     anchors=clean; json.dump(anchors,open(f'{work}/anchors.json','w')); print('anchors',anchors)
 
@@ -118,6 +118,7 @@ if CHECK: sys.exit(0)
 frames=int(math.ceil(dur*30)); per=int(math.ceil(frames/6)); jobs=[]
 for n in range(6):
     name=f'{rid}_{n}'; dst=os.path.join(OUT,name+'.mp4')
+    if '--resume' in sys.argv and os.path.exists(dst) and os.path.getsize(dst)>1000: continue
     if os.path.exists(dst): os.remove(dst)
     jobs.append((n*per,min(frames,(n+1)*per),name))
 running=[];pending=list(jobs)
