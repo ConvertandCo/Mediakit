@@ -78,6 +78,8 @@ def main():
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--push", action="store_true")
     a = ap.parse_args()
+    if not os.environ.get("IG_TOKEN"):
+        print("IG_TOKEN secret is not set yet. Nothing done."); return
 
     if a.check:
         me = call("GET", "me", fields="user_id,username")
