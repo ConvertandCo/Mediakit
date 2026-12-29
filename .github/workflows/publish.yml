@@ -1,0 +1,35 @@
+name: Publish to Instagram
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [check-token, publish-due]
+        default: check-token
+permissions:
+  contents: write
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scheduler
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: |
+          git config user.name "publisher"
+          git config user.email "publisher@users.noreply.github.com"
+          if [ "$ACTION" = "check-token" ]; then python publisher.py --check
+          else python publisher.py --commit --push; fi
+        env:
+          ACTION: ${{ inputs.action }}
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
