@@ -87,12 +87,38 @@ def build(uid, item):
     return wait(new(media_type="CAROUSEL", children=",".join(kids), caption=caption))
 
 
+LOOKAHEAD = dt.timedelta(hours=10)   # GitHub's timer can be 9 hours apart, so a run waits for posts this close
+MAX_SLEEP = dt.timedelta(hours=5, minutes=30)   # a job is killed at 6 hours
+
+
+def pending():
+    """Times of posts not yet handled, earliest first."""
+    state = load("state.json")
+    return sorted(dt.datetime.fromisoformat(i["at"]).replace(tzinfo=IST)
+                  for i in load("schedule.json") if i["id"] not in state)
+
+
+def wait_for_next():
+    nxt = next(iter(pending()), None)
+    now = dt.datetime.now(IST)
+    if nxt and now < nxt <= now + LOOKAHEAD:
+        seconds = min(nxt - now, MAX_SLEEP).total_seconds() + 5
+        print(f"Waiting {seconds / 60:.0f} minutes for the {nxt:%d %b %H:%M} post.", flush=True)
+        time.sleep(seconds)
+        subprocess.run(["git", "-C", str(ROOT), "pull", "--rebase"], check=True)   # state may have changed
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--commit", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--push", action="store_true")
+    ap.add_argument("--more", action="store_true", help="print true if another run should start now")
+    ap.add_argument("--test-upload", action="store_true", help="upload the next post to Meta without publishing it")
     a = ap.parse_args()
+    if a.more:
+        nxt = next(iter(pending()), None)
+        print("true" if nxt and nxt <= dt.datetime.now(IST) + LOOKAHEAD else "false"); return
     if not os.environ.get("IG_TOKEN"):
         print("IG_TOKEN secret is not set yet. Nothing done."); return
 
@@ -102,6 +128,23 @@ def main():
         except Failed as e:
             sys.exit(str(e))
 
+    if a.test_upload:
+        state = load("state.json")
+        todo = [i for i in sorted(load("schedule.json"), key=lambda i: i["at"])
+                if dt.datetime.fromisoformat(i["at"]).replace(tzinfo=IST) > dt.datetime.now(IST)
+                and i["at"][:10] >= "2027-01-07"]
+        try:
+            uid = account()[0]
+            for kind in ("reel", "carousel"):
+                item = next(i for i in todo if i["type"] == kind)
+                build(uid, item)                       # creates a container only; it expires unpublished
+                print("Upload test passed:", item["id"], kind)
+        except Failed as e:
+            sys.exit(str(e))
+        return
+
+    if a.commit:
+        wait_for_next()
     state = load("state.json")
     now = dt.datetime.now(IST)
     due, changed = [], False

@@ -6,16 +6,18 @@ on:
     inputs:
       action:
         type: choice
-        options: [check-token, publish-due]
+        options: [check-token, test-upload, publish-due]
         default: check-token
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: publish
   cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     defaults:
       run:
         working-directory: scheduler
@@ -29,7 +31,14 @@ jobs:
           git config user.name "publisher"
           git config user.email "publisher@users.noreply.github.com"
           if [ "$ACTION" = "check-token" ]; then python publisher.py --check
+          elif [ "$ACTION" = "test-upload" ]; then python publisher.py --test-upload
           else python publisher.py --commit --push; fi
         env:
           ACTION: ${{ inputs.action }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+      - name: Start the next run if a post is close
+        if: success() && inputs.action != 'check-token' && inputs.action != 'test-upload'
+        run: |
+          if [ "$(python publisher.py --more)" = "true" ]; then gh workflow run publish.yml -f action=publish-due; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
