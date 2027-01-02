@@ -17,7 +17,7 @@ API = os.environ.get("IG_API") or f"https://graph.{'facebook' if UNIFIED else 'i
 USERNAME = "convertandco"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 ROOT = Path(__file__).parent
-GRACE = dt.timedelta(hours=6)   # older than this is marked missed, so a late setup cannot flood the feed
+GRACE = dt.timedelta(hours=24)  # a late post still goes out; older than a day is marked missed
 
 
 class Failed(Exception):
