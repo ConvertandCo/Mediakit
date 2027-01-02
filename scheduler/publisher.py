@@ -11,7 +11,10 @@ import argparse, datetime as dt, json, os, subprocess, sys, time
 from pathlib import Path
 import requests
 
-API = os.environ.get("IG_API", "https://graph.instagram.com/v26.0")
+# Unified Login (system user) tokens start with EAA and use graph.facebook.com; Instagram Login tokens use graph.instagram.com.
+UNIFIED = os.environ.get("IG_TOKEN", "").startswith("EAA")
+API = os.environ.get("IG_API") or f"https://graph.{'facebook' if UNIFIED else 'instagram'}.com/v26.0"
+USERNAME = "convertandco"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 ROOT = Path(__file__).parent
 GRACE = dt.timedelta(hours=6)   # older than this is marked missed, so a late setup cannot flood the feed
@@ -30,6 +33,18 @@ def call(method, path, **params):
     if not r.ok:
         raise Failed(f"Meta returned {r.status_code}: {r.text[:300]}")
     return r.json()
+
+
+def account():
+    """The Instagram account this token can post to: (id, username)."""
+    if not UNIFIED:
+        me = call("GET", "me", fields="user_id,username")
+        return me["user_id"], me.get("username")
+    found = call("GET", "me/assigned_instagram_accounts", fields="id,username").get("data", [])
+    for a in found:
+        if a.get("username") == USERNAME:      # never post to any other account
+            return a["id"], a["username"]
+    raise Failed(f"@{USERNAME} is not assigned to this token. Assigned: {[a.get('username') for a in found]}")
 
 
 def load(name):
@@ -82,8 +97,10 @@ def main():
         print("IG_TOKEN secret is not set yet. Nothing done."); return
 
     if a.check:
-        me = call("GET", "me", fields="user_id,username")
-        print("Token works for", me.get("username")); return
+        try:
+            print("Token works for", account()[1]); return
+        except Failed as e:
+            sys.exit(str(e))
 
     state = load("state.json")
     now = dt.datetime.now(IST)
@@ -111,7 +128,7 @@ def main():
         save_state(state, a.push, f"{status}: {item['id']}")
 
     try:
-        uid = call("GET", "me", fields="user_id")["user_id"]
+        uid = account()[0]
         recent = call("GET", f"{uid}/media", fields="caption", limit=50).get("data", [])
         if any((p.get("caption") or "").strip() == item["caption"].strip() for p in recent):
             mark("published", note="already on Instagram"); return
